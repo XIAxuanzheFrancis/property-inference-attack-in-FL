@@ -11,6 +11,10 @@ from collections import OrderedDict
 from split_data import prepare_data_biased
 from load_lfw import load_lfw_with_attrs, BINARY_ATTRS, MULTI_ATTRS
 from sklearn.metrics import accuracy_score, recall_score, f1_score, precision_score
+from sklearn.metrics import roc_auc_score, f1_score
+from sklearn.preprocessing import Normalizer, StandardScaler
+from sklearn.ensemble import RandomForestClassifier
+
 
 SAVE_DIR = './grads/'
 
@@ -331,6 +335,48 @@ def aggregate_dicts(dicts, param_names):
 
     return collect_grads(aggr_dict, param_names)
 
+def inference_attack(train_pg, train_npg, test_pg, test_npg,
+                            norm=True, scale=True):
+    train_pg = np.asarray(train_pg)
+    train_npg = np.asarray(train_npg)
+    test_pg = np.asarray(test_pg)
+    test_npg = np.asarray(test_npg)
+
+    if (len(train_pg) == 0 or len(train_npg) == 0 or
+        len(test_pg) == 0 or len(test_npg) == 0):
+        return None, None
+
+    X_train = np.vstack([train_pg, train_npg])
+    y_train = np.concatenate([np.ones(len(train_pg)), np.zeros(len(train_npg))])
+
+    X_test = np.vstack([test_pg, test_npg])
+    y_test = np.concatenate([np.ones(len(test_pg)), np.zeros(len(test_npg))])
+
+    X_train = np.abs(X_train)
+    X_test = np.abs(X_test)
+
+    if norm:
+        normalizer = Normalizer(norm='l2')
+        X_train = normalizer.fit_transform(X_train)
+        X_test = normalizer.transform(X_test)
+
+    if scale:
+        scaler = StandardScaler()
+        X_train = scaler.fit_transform(X_train)
+        X_test = scaler.transform(X_test)
+
+    clf = RandomForestClassifier(
+        n_estimators=100, n_jobs=5, min_samples_leaf=5, min_samples_split=5
+    )
+
+    clf.fit(X_train, y_train)
+    y_score = clf.predict_proba(X_test)[:, 1]
+    y_pred = clf.predict(X_test)
+
+    auc = roc_auc_score(y_true=y_test, y_score=y_score)
+    f1 = f1_score(y_true=y_test, y_pred=y_pred)
+
+    return auc, f1
 
 def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, seed=12345, warm_up_iters=100,
                         input_shape=(None, 3, 50, 50), n_workers=2, lr=0.01, attacker_id=1, filename="data",
@@ -483,6 +529,11 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     client_f1s = [[] for _ in range(n_workers)]
     eval_rounds = []
     client_precs = [[] for _ in range(n_workers)]
+    # privacy metrics
+    privacy_rounds = []
+    privacy_aucs = []
+    privacy_f1s = []
+
 
 
     for it in range(num_iteration):
@@ -571,7 +622,23 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
             start_time = time.time()
 
             eval_rounds.append(it + 1)
-
+            auc_priv, f1_priv = inference_attack(
+                train_pg, train_npg, test_pg, test_npg,
+                norm=True, scale=True
+            )
+            if auc_priv is not None:
+                privacy_rounds.append(it + 1)
+                privacy_aucs.append(auc_priv)
+                privacy_f1s.append(f1_priv)
+                sys.stderr.write(
+                    "  [privacy] round {} AUC {:.3f}, F1 {:.3f}\n".format(
+                        it + 1, auc_priv, f1_priv
+                    )
+                )
+            else:
+                sys.stderr.write(
+                    "  [privacy] round {}: not enough data for attack model\n".format(it + 1)
+                )
             for cid, (cX, cY) in enumerate(client_datasets):
                 if len(cX) == 0:
                     continue
@@ -592,7 +659,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
                 rec = recall_score(y_true, y_pred, average='macro')
                 f1 = f1_score(y_true, y_pred, average='macro')
                 prec = precision_score(y_true, y_pred, average='macro')
-                
+
                 client_losses[cid].append(avg_loss)
                 client_accs[cid].append(acc)
                 client_recalls[cid].append(rec)
@@ -615,6 +682,9 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     eval_rounds_arr = np.array(eval_rounds)
     client_precs_arr = np.array(client_precs)
 
+    privacy_rounds_arr = np.array(privacy_rounds)
+    privacy_aucs_arr = np.array(privacy_aucs)
+    privacy_f1s_arr = np.array(privacy_f1s)
 
     np.savez(SAVE_DIR + "{}_utility.npz".format(filename),
              eval_rounds=eval_rounds_arr,
@@ -624,6 +694,10 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
              client_f1s=client_f1s_arr,
              client_precs=client_precs_arr)
 
+    np.savez(SAVE_DIR + "{}_privacy.npz".format(filename),
+             privacy_rounds=privacy_rounds_arr,
+             privacy_aucs=privacy_aucs_arr,
+             privacy_f1s=privacy_f1s_arr)
 
 if __name__ == '__main__':
     train_lfw()

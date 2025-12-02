@@ -40,7 +40,7 @@ def plot_metric(eval_rounds, metric_array, metric_name, save_prefix=None):
     for cid in range(n_clients):
         if metric_array[cid].size == 0:
             continue
-        plt.plot(eval_rounds, metric_array[cid], label="Client {}".format(cid))
+        plt.plot(eval_rounds, metric_array[cid], marker = 'o', label="Client {}".format(cid))
 
     plt.xlabel("FL rounds")
     plt.ylabel(metric_name)
