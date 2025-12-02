@@ -1,6 +1,3 @@
-# plot_utility.py
-# -*- coding: utf-8 -*-
-
 import argparse
 import numpy as np
 import matplotlib
@@ -22,13 +19,18 @@ def load_utility_npz(filename):
     path = SAVE_DIR + filename + "_utility.npz"
     data = np.load(path)
 
-    eval_rounds = data["eval_rounds"]
-    client_losses = data["client_losses"]
-    client_accs = data["client_accs"]
+    eval_rounds    = data["eval_rounds"]
+    client_losses  = data["client_losses"]
+    client_accs    = data["client_accs"]
     client_recalls = data["client_recalls"]
-    client_f1s = data["client_f1s"]
+    client_f1s     = data["client_f1s"]
 
-    return eval_rounds, client_losses, client_accs, client_recalls, client_f1s
+    if "client_precs" in data:
+        client_precs = data["client_precs"]
+    else:
+        client_precs = np.zeros_like(client_accs)
+
+    return eval_rounds, client_losses, client_accs, client_recalls, client_f1s, client_precs
 
 
 def plot_metric(eval_rounds, metric_array, metric_name, save_prefix=None):
@@ -75,7 +77,12 @@ def main():
 
     print("Loading utility metrics from:", SAVE_DIR + filename + "_utility.npz")
 
-    eval_rounds, client_losses, client_accs, client_recalls, client_f1s = load_utility_npz(filename)
+    (eval_rounds,
+     client_losses,
+     client_accs,
+     client_recalls,
+     client_f1s,
+     client_precs) = load_utility_npz(filename)
 
     print("Eval rounds:", eval_rounds)
     print("Number of clients:", client_losses.shape[0])
@@ -85,10 +92,11 @@ def main():
     if args.save_fig:
         save_prefix = SAVE_DIR + filename
 
-    plot_metric(eval_rounds, client_losses, "Loss", save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_accs, "Accuracy", save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_recalls, "Recall", save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_f1s, "F1-score", save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_losses,  "Loss",      save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_accs,    "Accuracy",  save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_recalls, "Recall",    save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_f1s,     "F1-score",  save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_precs,   "Precision", save_prefix=save_prefix)
 
 
 if __name__ == "__main__":

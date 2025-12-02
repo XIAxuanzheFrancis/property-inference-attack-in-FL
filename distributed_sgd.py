@@ -10,7 +10,7 @@ from collections import OrderedDict
 
 from split_data import prepare_data_biased
 from load_lfw import load_lfw_with_attrs, BINARY_ATTRS, MULTI_ATTRS
-from sklearn.metrics import accuracy_score, recall_score, f1_score
+from sklearn.metrics import accuracy_score, recall_score, f1_score, precision_score
 
 SAVE_DIR = './grads/'
 
@@ -482,6 +482,8 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     client_recalls = [[] for _ in range(n_workers)]
     client_f1s = [[] for _ in range(n_workers)]
     eval_rounds = []
+    client_precs = [[] for _ in range(n_workers)]
+
 
     for it in range(num_iteration):
         aggr_grad = []
@@ -589,15 +591,17 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
                 acc = accuracy_score(y_true, y_pred)
                 rec = recall_score(y_true, y_pred, average='macro')
                 f1 = f1_score(y_true, y_pred, average='macro')
-
+                prec = precision_score(y_true, y_pred, average='macro')
+                
                 client_losses[cid].append(avg_loss)
                 client_accs[cid].append(acc)
                 client_recalls[cid].append(rec)
                 client_f1s[cid].append(f1)
+                client_precs[cid].append(prec)
 
                 sys.stderr.write(
-                    "  [client {}] loss {:.4f}, acc {:.3f}, recall {:.3f}, f1 {:.3f}\n".format(
-                        cid, avg_loss, acc, rec, f1
+                    "  [client {}] loss {:.4f}, acc {:.3f}, recall {:.3f}, f1 {:.3f}, prec {:.3f}\n".format(
+                        cid, avg_loss, acc, rec, f1, prec
                     )
                 )
 
@@ -609,13 +613,16 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     client_recalls_arr = np.array(client_recalls)
     client_f1s_arr = np.array(client_f1s)
     eval_rounds_arr = np.array(eval_rounds)
+    client_precs_arr = np.array(client_precs)
+
 
     np.savez(SAVE_DIR + "{}_utility.npz".format(filename),
              eval_rounds=eval_rounds_arr,
              client_losses=client_losses_arr,
              client_accs=client_accs_arr,
              client_recalls=client_recalls_arr,
-             client_f1s=client_f1s_arr)
+             client_f1s=client_f1s_arr,
+             client_precs=client_precs_arr)
 
 
 if __name__ == '__main__':
