@@ -247,7 +247,7 @@ def add_nonprop(test_prop_indices, nonprop_indices, p_prop=0.7):
     return sampled_non_prop, nonprop_indices
 
 
-def gradient_getter(data, p_g, p_indices, fn, batch_size=32, shuffle=True):
+def gradient_getter(data, p_g, p_indices, fn, batch_size=64, shuffle=True):
     X, y = data
     p_x, p_y = X[p_indices], y[p_indices]
 
@@ -379,8 +379,8 @@ def inference_attack(train_pg, train_npg, test_pg, test_npg,
     return auc, f1
 
 def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, seed=12345, warm_up_iters=100,
-                        input_shape=(None, 3, 50, 50), n_workers=2, lr=0.01, attacker_id=1, filename="data",
-                        p_prop=0.5, alpha_B=0., victim_all_nonprop=True, k=5, balance=False):
+                        input_shape=(None, 3, 50, 50), n_workers=2, lr=0.05, attacker_id=1, filename="data",
+                        p_prop=0.5, alpha_B=0., victim_all_nonprop=True, k=5, balance=False, enable_privacy=False):
 
     splitted_X, splitted_y, X_test, y_test = prepare_data_biased(data, train_size, n_workers, seed=seed,
                                                                  victim_all_nonprop=victim_all_nonprop,
@@ -438,7 +438,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
             split_y = splitted_y[i]
             p, f, b_params, b_grad_fn, pval_fn = build_worker_attacker(input_shape, classes=classes, alph_B=alpha_B,
                                                                        infer_classes=len(np.unique(split_y[:, 1])))
-            data_gen = inf_data(splitted_X[i], split_y[:, 0], y_b=split_y[:, 1], batchsize=32, shuffle=True)
+            data_gen = inf_data(splitted_X[i], split_y[:, 0], y_b=split_y[:, 1], batchsize=64, shuffle=True)
             print 'Participant {} with {} data'.format(i, len(splitted_X[i]))
             data_gens.append(data_gen)
 
@@ -454,14 +454,14 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
             vic_p = np.concatenate([splitted_y[i][0][:, 1],
                                     splitted_y[i][1][:, 1]])
             data_gen = inf_data(vic_X, vic_y, y_b=vic_p,
-                                batchsize=32, shuffle=True)
+                                batchsize=64, shuffle=True)
 
             data_gen_p = inf_data(splitted_X[i][0],
                                   splitted_y[i][0][:, 0],
-                                  batchsize=32, shuffle=True)
+                                  batchsize=64, shuffle=True)
             data_gen_np = inf_data(splitted_X[i][1],
                                    splitted_y[i][1][:, 0],
-                                   batchsize=32, shuffle=True)
+                                   batchsize=64, shuffle=True)
 
             data_gens.append(data_gen)
             print 'Participant {} with {} data'.format(
@@ -473,7 +473,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
         else:
             p, f = build_worker(input_shape, classes=classes)
             data_gen = inf_data(splitted_X[i], splitted_y[i][:, 0],
-                                batchsize=32, shuffle=True)
+                                batchsize=64, shuffle=True)
             print 'Participant {} with {} data'.format(i, len(splitted_X[i]))
             data_gens.append(data_gen)
 
@@ -498,7 +498,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     prop_indices = indices[p_adv == 1]
     nonprop_indices = indices[p_adv == 0]
     adv_gen = mix_inf_data(X_adv[prop_indices], splitted_y[attacker_id][prop_indices],
-                           X_adv[nonprop_indices], splitted_y[attacker_id][nonprop_indices], batchsize=32, mix_p=0.2)
+                           X_adv[nonprop_indices], splitted_y[attacker_id][nonprop_indices], batchsize=64, mix_p=0.2)
 
     X_adv = np.vstack([X_adv, X_test])
     y_adv = np.concatenate([y_adv, y_test])
@@ -506,19 +506,19 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
 
     indices = np.arange(len(p_adv))
     train_prop_indices = indices[p_adv == 1]
-    train_prop_gen = inf_data(X_adv[train_prop_indices], y_adv[train_prop_indices], 32, shuffle=True)
+    train_prop_gen = inf_data(X_adv[train_prop_indices], y_adv[train_prop_indices], 64, shuffle=True)
 
     indices = np.arange(len(p_test))
     nonprop_indices = indices[p_test == 0]
     n_nonprop = len(nonprop_indices)
 
     print 'Attacker prop data {}, non prop data {}'.format(len(train_prop_indices), n_nonprop)
-    train_nonprop_gen = inf_data(X_test[nonprop_indices], y_test[nonprop_indices], 32, shuffle=True)
+    train_nonprop_gen = inf_data(X_test[nonprop_indices], y_test[nonprop_indices], 64, shuffle=True)
 
     train_mix_gens = []
     for train_mix_p in [0.4, 0.6, 0.8]:
         train_mix_gen = mix_inf_data(X_adv[train_prop_indices], y_adv[train_prop_indices],
-                                     X_test[nonprop_indices], y_test[nonprop_indices], batchsize=32, mix_p=train_mix_p)
+                                     X_test[nonprop_indices], y_test[nonprop_indices], batchsize=64, mix_p=train_mix_p)
         train_mix_gens.append(train_mix_gen)
 
     start_time = time.time()
@@ -533,6 +533,12 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     privacy_rounds = []
     privacy_aucs = []
     privacy_f1s = []
+    # global (U_test) utility metrics
+    global_losses = []
+    global_accs = []
+    global_recalls = []
+    global_f1s = []
+    global_precs = []
 
 
 
@@ -565,7 +571,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
             grads = [grads_dict[name] for name in params_names]
             update_global(global_params, grads, lr)
 
-        if it >= warm_up_iters:
+        if enable_privacy and it >= warm_up_iters:
             test_gs = aggregate_dicts(aggr_grad, param_names=params_names)
             if it % k == 0:
                 test_pg.append(test_gs)
@@ -621,24 +627,53 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
                 val_pacc / val_pbatches / 500 * 100))
             start_time = time.time()
 
-            eval_rounds.append(it + 1)
-            auc_priv, f1_priv = inference_attack(
-                train_pg, train_npg, test_pg, test_npg,
-                norm=True, scale=True
-            )
-            if auc_priv is not None:
-                privacy_rounds.append(it + 1)
-                privacy_aucs.append(auc_priv)
-                privacy_f1s.append(f1_priv)
-                sys.stderr.write(
-                    "  [privacy] round {} AUC {:.3f}, F1 {:.3f}\n".format(
-                        it + 1, auc_priv, f1_priv
-                    )
-                )
+            g_err, _ = val_fn(X_test, y_test)
+            g_err = float(g_err)
+            if not np.isfinite(g_err):
+                g_loss = 0.0
             else:
-                sys.stderr.write(
-                    "  [privacy] round {}: not enough data for attack model\n".format(it + 1)
+                g_loss = g_err
+
+            g_preds = pred_fn(X_test)
+            g_y_true = np.asarray(y_test, dtype=np.int32)
+            g_y_pred = np.asarray(g_preds, dtype=np.int32)
+
+            g_acc = accuracy_score(g_y_true, g_y_pred)
+            g_rec = recall_score(g_y_true, g_y_pred, average='macro')
+            g_f1 = f1_score(g_y_true, g_y_pred, average='macro')
+            g_prec = precision_score(g_y_true, g_y_pred, average='macro')
+
+            global_losses.append(g_loss)
+            global_accs.append(g_acc)
+            global_recalls.append(g_rec)
+            global_f1s.append(g_f1)
+            global_precs.append(g_prec)
+
+            sys.stderr.write(
+                "  [global U_test] loss {:.4f}, acc {:.3f}, recall {:.3f}, f1 {:.3f}, prec {:.3f}\n".format(
+                    g_loss, g_acc, g_rec, g_f1, g_prec
                 )
+            )
+
+            eval_rounds.append(it + 1)
+            if enable_privacy:
+                auc_priv, f1_priv = inference_attack(
+                    train_pg, train_npg, test_pg, test_npg,
+                    norm=True, scale=True
+                )
+                if auc_priv is not None:
+                    privacy_rounds.append(it + 1)
+                    privacy_aucs.append(auc_priv)
+                    privacy_f1s.append(f1_priv)
+                    sys.stderr.write(
+                        "  [privacy] round {} AUC {:.3f}, F1 {:.3f}\n".format(
+                            it + 1, auc_priv, f1_priv
+                        )
+                    )
+                else:
+                    sys.stderr.write(
+                        "  [privacy] round {}: not enough data for attack model\n".format(it + 1)
+                    )
             for cid, (cX, cY) in enumerate(client_datasets):
                 if len(cX) == 0:
                     continue
@@ -682,9 +717,16 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
     eval_rounds_arr = np.array(eval_rounds)
     client_precs_arr = np.array(client_precs)
 
-    privacy_rounds_arr = np.array(privacy_rounds)
-    privacy_aucs_arr = np.array(privacy_aucs)
-    privacy_f1s_arr = np.array(privacy_f1s)
+    global_losses_arr = np.array(global_losses)
+    global_accs_arr = np.array(global_accs)
+    global_recalls_arr = np.array(global_recalls)
+    global_f1s_arr = np.array(global_f1s)
+    global_precs_arr = np.array(global_precs)
+
+    if enable_privacy:
+        privacy_rounds_arr = np.array(privacy_rounds)
+        privacy_aucs_arr = np.array(privacy_aucs)
+        privacy_f1s_arr = np.array(privacy_f1s)
 
     np.savez(SAVE_DIR + "{}_utility.npz".format(filename),
              eval_rounds=eval_rounds_arr,
@@ -692,9 +734,15 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
              client_accs=client_accs_arr,
              client_recalls=client_recalls_arr,
              client_f1s=client_f1s_arr,
-             client_precs=client_precs_arr)
+             client_precs=client_precs_arr,
+             global_losses=global_losses_arr,
+             global_accs=global_accs_arr,
+             global_recalls=global_recalls_arr,
+             global_f1s=global_f1s_arr,
+             global_precs=global_precs_arr)
 
-    np.savez(SAVE_DIR + "{}_privacy.npz".format(filename),
+    if enable_privacy:
+        np.savez(SAVE_DIR + "{}_privacy.npz".format(filename),
              privacy_rounds=privacy_rounds_arr,
              privacy_aucs=privacy_aucs_arr,
              privacy_f1s=privacy_f1s_arr)

@@ -29,11 +29,19 @@ def load_utility_npz(filename):
         client_precs = data["client_precs"]
     else:
         client_precs = np.zeros_like(client_accs)
+    if "global_losses" in data.files:
+        global_losses  = data["global_losses"]
+        global_accs    = data["global_accs"]
+        global_recalls = data["global_recalls"]
+        global_f1s     = data["global_f1s"]
+        global_precs   = data["global_precs"]
+    else:
+        global_losses = global_accs = global_recalls = global_f1s = global_precs = None
 
-    return eval_rounds, client_losses, client_accs, client_recalls, client_f1s, client_precs
+    return eval_rounds, client_losses, client_accs, client_recalls, client_f1s, client_precs, global_losses, global_accs, global_recalls, global_f1s, global_precs
 
 
-def plot_metric(eval_rounds, metric_array, metric_name, save_prefix=None):
+def plot_metric(eval_rounds, metric_array, metric_name, save_prefix=None, global_metric=None):
     n_clients = metric_array.shape[0]
 
     plt.figure()
@@ -42,6 +50,12 @@ def plot_metric(eval_rounds, metric_array, metric_name, save_prefix=None):
             continue
         plt.plot(eval_rounds, metric_array[cid], marker = 'o', label="Client {}".format(cid))
 
+    if global_metric is not None and np.size(global_metric) > 0:
+        plt.plot(eval_rounds,
+             global_metric,
+             marker='s',
+             linestyle='--',
+             label="Global U_test")
     plt.xlabel("FL rounds")
     plt.ylabel(metric_name)
     plt.title("{} vs FL rounds".format(metric_name))
@@ -82,7 +96,12 @@ def main():
      client_accs,
      client_recalls,
      client_f1s,
-     client_precs) = load_utility_npz(filename)
+     client_precs,
+     global_losses,
+     global_accs,
+     global_recalls,
+     global_f1s,
+     global_precs) = load_utility_npz(filename)
 
     print("Eval rounds:", eval_rounds)
     print("Number of clients:", client_losses.shape[0])
@@ -92,11 +111,16 @@ def main():
     if args.save_fig:
         save_prefix = SAVE_DIR + filename
 
-    plot_metric(eval_rounds, client_losses,  "Loss",      save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_accs,    "Accuracy",  save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_recalls, "Recall",    save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_f1s,     "F1-score",  save_prefix=save_prefix)
-    plot_metric(eval_rounds, client_precs,   "Precision", save_prefix=save_prefix)
+    plot_metric(eval_rounds, client_losses,  "Loss",
+                save_prefix=save_prefix, global_metric=global_losses)
+    plot_metric(eval_rounds, client_accs,    "Accuracy",
+                save_prefix=save_prefix, global_metric=global_accs)
+    plot_metric(eval_rounds, client_recalls, "Recall",
+                save_prefix=save_prefix, global_metric=global_recalls)
+    plot_metric(eval_rounds, client_f1s,     "F1-score",
+                save_prefix=save_prefix, global_metric=global_f1s)
+    plot_metric(eval_rounds, client_precs,   "Precision",
+                save_prefix=save_prefix, global_metric=global_precs)
 
 
 if __name__ == "__main__":
