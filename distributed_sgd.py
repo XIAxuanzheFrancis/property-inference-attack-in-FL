@@ -380,7 +380,7 @@ def inference_attack(train_pg, train_npg, test_pg, test_npg,
 
 def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, seed=12345, warm_up_iters=100,
                         input_shape=(None, 3, 50, 50), n_workers=2, lr=0.05, attacker_id=1, filename="data",
-                        p_prop=0.5, alpha_B=0., victim_all_nonprop=True, k=5, balance=False, enable_privacy=False):
+                        p_prop=0.5, alpha_B=0., victim_all_nonprop=True, k=5, balance=False, enable_privacy=True):
 
     splitted_X, splitted_y, X_test, y_test = prepare_data_biased(data, train_size, n_workers, seed=seed,
                                                                  victim_all_nonprop=victim_all_nonprop,
@@ -596,7 +596,7 @@ def train_multi_task_ps(data, num_iteration=6000, train_size=0.3, victim_id=0, s
                 gradient_getter_with_gen(train_nonprop_gen, train_npg, global_grad_fn, iters=8,
                                          param_names=params_names)
 
-        if (it + 1) % 500 == 0 and it > 0:
+        if (it + 1) % 250 == 0 and it > 0:
             val_err = 0
             val_acc = 0
             val_batches = 0

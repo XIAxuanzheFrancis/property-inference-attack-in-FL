@@ -32,7 +32,7 @@ def plot_metric(rounds, values, metric_name, save_prefix=None):
     plt.ylabel(metric_name)
     plt.title("{} vs FL rounds".format(metric_name))
     plt.grid(True)
-
+    plt.ylim(0.5, 1)
     if save_prefix is not None:
         out_path = "{}_privacy_{}.png".format(save_prefix, metric_name.lower())
         plt.savefig(out_path, bbox_inches="tight")
